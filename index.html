@@ -48,13 +48,14 @@ summary{padding:10px 0;font-weight:600;cursor:pointer}
  <button id="reset">Reset path</button>
 </div>
 <details>
- <summary>Settings and assumptions</summary>
+ <summary>Settings and assumptions · v4</summary>
  <div class="set" id="set"></div>
  <pre id="diag" style="margin:0 0 10px;font-size:11px;white-space:pre-wrap;color:var(--dim)"></pre>
 </details>
 
 <script>
 'use strict';
+addEventListener('error',e=>{const m=document.getElementById('msg');if(m){m.style.display='block';m.style.borderColor='var(--bad)';m.textContent='Script error: '+e.message+' (line '+e.lineno+'). Screenshot this and send it to me.'}});
 /* ===== CONFIG: every assumption is an adjustable value =====
  Assumes: phone held in hand, screen up, top edge pointing the way you walk, walking motion (0.7 m average step). */
 const CFG = {
@@ -83,7 +84,7 @@ const FIELDS = [
   ['adaptiveStep','Adaptive step (1/0)',1,0],['deadband','Dead band (m/s²)',0.1,0.3],
   ['gyroMax','Max rotation (rad/s)',0.5,0.5],['headingOffset','Heading offset (°)',5,-180]
 ];
-try{Object.assign(CFG,JSON.parse(localStorage.getItem('pacemap-cfg')||'{}'))}catch(e){}
+try{const s=JSON.parse(localStorage.getItem('pacemap-cfg2')||'{}'); for(const f of FIELDS) if(typeof s[f[0]]==='number'&&isFinite(s[f[0]])) CFG[f[0]]=s[f[0]];}catch(e){} // only the Settings fields are saved, so new defaults for other limits always apply
 
 const V={dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
  cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
@@ -268,16 +269,4 @@ const MapView={
     c.lineTo(sx(p.x),sy(p.y)); c.stroke();
     c.save(); c.translate(W/2,H/2); c.rotate(((Fusion.heading||0)+CFG.headingOffset)*Math.PI/180); c.fillStyle=C.ink;
     c.beginPath(); c.moveTo(0,-11); c.lineTo(8,9); c.lineTo(0,4); c.lineTo(-8,9); c.closePath(); c.fill(); c.restore();
-    c.fillStyle=C.ink; c.font='700 12px Silkscreen,ui-monospace,monospace'; c.fillText('N ↑',10,20);
-    c.fillStyle=C.dim; c.fillText('1 cell = '+cell+' m',10,H-12);
-  }
-};
-
-/* ===== MODULE 4: settings and UI ===== */
-const $=id=>document.getElementById(id);
-const UI={
-  init(){
-    const box=$('set');
-    for(const [k,label,step,min] of FIELDS){
-      const l=document.createElement('label'); l.textContent=label; l.htmlFor='f_'+k;
-      const i=document.cr
+    c.fillStyle=C.ink; c.font='700 12px Silkscreen,ui-
