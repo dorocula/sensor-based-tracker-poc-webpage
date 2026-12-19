@@ -66,10 +66,13 @@ const CFG = {
   deadband: 1.2,        // m/s2 min peak-to-peak bounce to count as a step
   peakMin: 0.5,         // m/s2 min peak height
   ppMax: 14,            // m/s2 above this is an impact/shake spike
-  minStepMs: 300, maxStepMs: 1000, cadenceTol: 0.4, confirmSteps: 3,
+  minStepMs: 300, maxStepMs: 1000, cadenceTol: 0.5, confirmSteps: 3,
   gyroMax: 3.0,         // rad/s peak rotation allowed inside one step
   rotRatio: 0.8,        // rad/s of mean rotation allowed per m/s2 of bounce
-  maxYawRate: 150,      // deg/s, faster turns are rejected
+  maxYawRate: 300,      // deg/s, faster turns are rejected
+  compassGain: 0.25,    // 1/s, how hard the compass pulls the gyro heading (lower = trust gyro more)
+  turnSlow: 45,         // deg/s, above this average turn rate steps shrink (pivoting moves you less than walking)
+  turnFloor: 0.15,      // smallest step-length fraction while pivoting
   zvVar: 0.05, zvGyro: 0.15, // zero-velocity: accel-magnitude variance and mean rotation
   fieldMin: 25, fieldMax: 65, // uT, expected Earth field window
   magGyroDisagreeDeg: 25,     // compass vs gyro disagreement over 0.5 s
@@ -149,8 +152,9 @@ const Sensors={
  Heading: gyro yaw integrated, pulled to tilt-compensated compass unless interference is flagged. */
 const Fusion={
   reset(){ this.g=null; this.heading=null; this.relative=false; this.magBadUntil=0; this.prevMag=null;
-    this.accM=0; this.accG=0; this.n=0; this.field=null; this.interference=false; this.yawRate=0; this.magOff=this.magOff||[0,0,0]; this.calib=null; },
-  update(t,dt,a,w,m,ext){
+    this.accM=0; this.accG=0; this.n=0; this.field=null; this.interference=false; this.yawRate=0; this.magOff=this.magOff||[0,0,0]; this.calib=null; this.bias=this.bias||[0,0,0]; this.t0=null; },
+  update(t,dt,a,w0,m,ext){
+    const w=[w0[0]-this.bias[0],w0[1]-this.bias[1],w0[2]-this.bias[2]]; if(this.t0==null) this.t0=t;
     if(!this.g) this.g=a.slice();
     const c=V.cross(w,this.g); let g=[this.g[0]-c[0]*dt,this.g[1]-c[1]*dt,this.g[2]-c[2]*dt];
     const dev=Math.abs(V.norm(a)-9.81), k=0.04/(1+dev*dev);
@@ -174,9 +178,11 @@ const Fusion={
       this.prevMag=magH; }
     this.fieldBad=!!m&&(this.field<CFG.fieldMin||this.field>CFG.fieldMax);
     this.interference=this.fieldBad||t<this.magBadUntil;
-    if(magH!=null&&!this.interference) this.heading=(this.heading+angDiff(magH,this.heading)*Math.min(1,1.5*dt)+360)%360;
-    return {aV,yawRate:this.yawRate,heading:this.heading};
+    if(magH!=null&&!this.interference&&Math.abs(this.yawRate)<40){ const gain=(t-this.t0<3)?1.5:CFG.compassGain; this.heading=(this.heading+angDiff(magH,this.heading)*Math.min(1,gain*dt)+360)%360; }
+    const wv=V.dot(w,up);
+    return {aV,yawRate:this.yawRate,heading:this.heading,wPerp:Math.sqrt(Math.max(0,V.dot(w,w)-wv*wv))};
   },
+  learnBias(w){ if(V.norm(w)<0.1) for(let i=0;i<3;i++) this.bias[i]+=(w[i]-this.bias[i])*0.02; }, // gyro zero-offset learned while still
   startCalib(t){ this.calib={min:[1e9,1e9,1e9],max:[-1e9,-1e9,-1e9],until:t+10}; },
   finishCalib(){ const c=this.calib; this.calib=null; const span=c.max.map((x,i)=>x-c.min[i]);
     if(Math.min(...span)<20){ this.calibMsg='Calibration failed: rotate the phone through all orientations.'; return; }
@@ -185,10 +191,10 @@ const Fusion={
 
 /* ===== MODULE 2: motion analysis (steps, cross-validation, speed, distance) ===== */
 const Motion={
-  reset(){ this.dist=0; this.steps=0; this.rejected=0; this.pos={x:0,y:0}; this.path=[{x:0,y:0}]; this.speed=0;
+  reset(){ this.dist=0; this.steps=0; this.rejected=0; this.tally={}; this.pos={x:0,y:0}; this.path=[{x:0,y:0}]; this.speed=0;
     this.state='Idle'; this.reason=''; this.reasonT=-9; this.buf=[]; this.lp=0; this.p1=0; this.p2=0;
     this.lastT=0; this.lastDt=0; this.consec=0; this.pending=[]; this.walking=false; this.recent=[]; this.still=false; this.winReset(); },
-  winReset(){ this.w={gMax:0,gSum:0,n:0,min:1e9,max:-1e9}; },
+  winReset(){ this.w={gMax:0,gSum:0,ySum:0,n:0,min:1e9,max:-1e9}; },
   update(t,dt,f,a,w){
     const aN=V.norm(a), wN=V.norm(w);
     this.lp+=(f.aV-this.lp)*(1-Math.exp(-2*Math.PI*4*dt));
@@ -197,19 +203,20 @@ const Motion={
     if(this.buf.length>20){ let s=0,s2=0,sw=0; for(const b of this.buf){s+=b.aN;s2+=b.aN*b.aN;sw+=b.wN}
       const n=this.buf.length, v=s2/n-(s/n)*(s/n);
       this.still=v<CFG.zvVar&&sw/n<CFG.zvGyro; }
-    if(this.still){ this.walking=false; this.consec=0; this.pending=[]; this.winReset(); this.p2=this.p1; this.p1=this.lp; this.speed=0; this.state='Still'; return; }
-    const W=this.w; W.gMax=Math.max(W.gMax,wN); W.gSum+=wN; W.n++; W.min=Math.min(W.min,this.lp); W.max=Math.max(W.max,this.lp);
+    if(this.still){ Fusion.learnBias(w); this.walking=false; this.consec=0; this.pending=[]; this.winReset(); this.p2=this.p1; this.p1=this.lp; this.speed=0; this.state='Still'; return; }
+    const wp=f.wPerp, W=this.w; W.gMax=Math.max(W.gMax,wp); W.gSum+=wp; W.ySum+=Math.abs(f.yawRate); /* vertical-axis turning is allowed; tilting and shaking are not */ W.n++; W.min=Math.min(W.min,this.lp); W.max=Math.max(W.max,this.lp);
     const peak=this.p1>this.p2&&this.p1>=this.lp&&this.p1>CFG.peakMin, tp=t-dt;
     this.p2=this.p1; this.p1=this.lp;
     if(peak){
       const iv=tp-this.lastT, pp=W.max-W.min;
       if(iv*1000>=CFG.minStepMs&&pp>=CFG.deadband){ // below dead band or inside debounce: ignored silently
         const why=this.validate(iv,pp,f);
-        if(why){ this.rejected++; this.reason=why; this.reasonT=t; this.consec=0; this.pending=[]; this.walking=false; this.lastDt=0; }
+        if(why){ this.rejected++; this.tally[why]=(this.tally[why]||0)+1; this.reason=why; this.reasonT=t; this.consec=0; this.pending=[]; this.walking=false; this.lastDt=0; }
         else { this.consec++; this.lastDt=iv>CFG.maxStepMs/1000?0:iv;
-          const len=CFG.stepLength*(CFG.adaptiveStep?clamp(Math.pow(pp/CFG.refPP,0.25),0.8,1.25):1);
-          this.pending.push(len);
-          if(this.walking||this.consec>=CFG.confirmSteps){ this.walking=true; this.pending.forEach(l=>this.commit(t,l)); this.pending=[]; } }
+          const yaw=W.ySum/Math.max(1,W.n), turn=clamp(1-(yaw-CFG.turnSlow)/90,CFG.turnFloor,1);
+          const len=CFG.stepLength*turn*(CFG.adaptiveStep?clamp(Math.pow(pp/CFG.refPP,0.25),0.8,1.25):1);
+          this.pending.push({len,h:Fusion.heading});
+          if(this.walking||this.consec>=CFG.confirmSteps){ this.walking=true; this.pending.forEach(p=>this.commit(t,p.len,p.h)); this.pending=[]; } }
         this.lastT=tp; this.winReset();
       }
     }
@@ -228,8 +235,8 @@ const Motion={
     if(this.consec>0&&this.lastDt>0&&iv<=CFG.maxStepMs/1000&&Math.abs(iv-this.lastDt)>CFG.cadenceTol*this.lastDt) return 'irregular cadence'; // gait periodicity
     return '';
   },
-  commit(t,len){
-    const h=((Fusion.heading+CFG.headingOffset)%360)*Math.PI/180;
+  commit(t,len,hd){
+    const h=(((hd==null?Fusion.heading:hd)+CFG.headingOffset+360)%360)*Math.PI/180;
     this.dist+=len; this.steps++; this.pos.x+=len*Math.sin(h); this.pos.y+=len*Math.cos(h);
     this.path.push({x:this.pos.x,y:this.pos.y}); this.recent.push({t,len});
   }
@@ -273,51 +280,4 @@ const UI={
     const box=$('set');
     for(const [k,label,step,min] of FIELDS){
       const l=document.createElement('label'); l.textContent=label; l.htmlFor='f_'+k;
-      const i=document.createElement('input'); i.type='number'; i.id='f_'+k; i.step=step; i.min=min; i.value=CFG[k];
-      i.addEventListener('input',()=>{ const v=parseFloat(i.value); if(!isFinite(v)||v<min)return; CFG[k]=v;
-        try{localStorage.setItem('pacemap-cfg',JSON.stringify(CFG))}catch(e){} MapView.invalidate(); });
-      box.append(l,i);
-    }
-    const n=document.createElement('small'); n.style.gridColumn='1/3';
-    n.textContent='Other limits (cadence window, zero-velocity thresholds, Earth-field range, gyro-compass tolerance) are constants in CFG at the top of the script.'; box.append(n);
-    $('go').onclick=()=>this.toggle(); $('reset').onclick=()=>{Motion.reset();MapView.invalidate()};
-    $('cal').onclick=()=>{ if(!Sensors.running||!Sensors.latest.m) return this.msg('Start tracking first. Calibration needs a magnetometer.');
-      Fusion.calibMsg=''; Fusion.startCalib(performance.now()/1000); this.msg('Turn the phone in a figure 8 for 10 seconds.',true); };
-  },
-  msg(t,info){ const m=$('msg'); m.textContent=t; m.style.display=t?'block':'none'; m.style.borderColor=info?'var(--ok)':'var(--bad)'; },
-  async toggle(){
-    if(Sensors.running){ Sensors.stop(); Motion.state='Idle'; $('go').textContent='Start'; $('go').classList.add('main'); return; }
-    this.msg(''); Fusion.reset(); let last=0;
-    try{
-      await Sensors.start((t,a,w,m,ext)=>{ const dt=last?clamp(t-last,0.001,0.1):0.02; last=t;
-        const f=Fusion.update(t,dt,a,w,m,ext); Motion.update(t,dt,f,a,w); MapView.invalidate(); });
-      $('go').textContent='Stop'; $('go').classList.remove('main');
-      try{await navigator.wakeLock.request('screen')}catch(e){}
-    }catch(e){ Sensors.stop(); this.msg(e.message||'Could not start the sensors.'); }
-  },
-  hud(){
-    const d=Motion.dist; $('dist').textContent=d<1000?d.toFixed(d<10?2:1)+' m':(d/1000).toFixed(2)+' km';
-    $('spd').textContent=Motion.speed.toFixed(1); $('spd2').textContent='m/s · '+(Motion.speed*3.6).toFixed(1)+' km/h';
-    const h=Fusion.heading; if(h==null){$('hdg').textContent='—';$('hdg2').innerHTML='&nbsp;'}
-    else{ const hh=(h+CFG.headingOffset+360)%360; $('hdg').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(hh/45)%8]+' '+Math.round(hh)+'°';
-      $('hdg2').textContent=Fusion.relative?'relative, no compass':Fusion.interference?'gyro only':'compass locked'; }
-    const S=Sensors.status, ch=[];
-    const add=(t,c)=>ch.push('<span class="chip '+(c||'')+'">'+t+'</span>');
-    add(Motion.state,Motion.state==='Walking'?'ok':Motion.state.startsWith('Rej')?'bad':'');
-    if(Sensors.running){ add('steps '+Motion.steps+' ok / '+Motion.rejected+' rejected');
-      add('acc '+S.acc+' · gyro '+S.gyro+' · mag '+S.mag,(S.gyro==='denied'||S.mag==='denied')?'warn':'');
-      if(Fusion.field!=null) add(Fusion.field.toFixed(0)+' µT',Fusion.fieldBad?'bad':'');
-      if(Fusion.interference) add('Magnetic interference','warn');
-      if(S.gyro==='unavailable'||S.gyro==='denied') add('No gyro: rotation checks off','warn'); }
-    if(Fusion.calib) add('Calibrating…','warn'); else if(Fusion.calibMsg){ this.msg(Fusion.calibMsg,Fusion.calibMsg.startsWith('Compass')); Fusion.calibMsg=''; setTimeout(()=>this.msg(''),3000); }
-    $('chips').innerHTML=ch.join('');
-    $('diag').textContent='Diagnostics: secure '+isSecureContext+' · embedded '+(top!==window)+' · samples '+(Sensors.samples||0)+' · Accelerometer API '+('Accelerometer' in window)+' · Magnetometer API '+('Magnetometer' in window)+' · compass source '+(Fusion.field!=null?'magnetometer':Sensors.aos?'orientation sensor':Sensors.latest.ext!=null?'OS compass event':'none');
-  }
-};
-
-Motion.reset(); Fusion.reset(); UI.init(); MapView.init($('cv'));
-let lastHud=0;
-(function frame(now){ if(now-lastHud>100){lastHud=now;UI.hud()} MapView.draw(); requestAnimationFrame(frame); })(0);
-</script>
-</body>
-</html>
+      const i=document.cr
