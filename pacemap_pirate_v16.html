@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pacemap</title>
+<meta name="claude:search" content="Pacemap is a sensor-only motion tracker for phones in a midnight-blue treasure-map style. It reads accelerometer, gyroscope and compass to show distance, speed, acceleration, heading, a brass gimbal gyro, an analog compass and a dashed route on a radar grid with an X at the start and a Fit button that zooms to the whole route.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#06070d;--face:#0b0f1c;--ink:#ece4d0;--dim:#8a8fa3;--line:#3b4468;--green:#7fb7e6;--amber:#e8b866;--coral:#ef8a7a;--steel:#aab6cc;--teal:#7fd1c0;--red:#e5604f;--brass:#dcb56a;--silver:#dfe3ec;--violet:#b3a1ee;--alert:#e5604f;--g1:8px;--g2:13px;--g3:21px;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.35 'DM Mono',ui-monospace,monospace}
+.app{max-width:640px;margin:0 auto;height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));display:grid;grid-template-rows:1fr auto}
+.stage{position:relative;min-height:0;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;gap:var(--g2);padding:var(--g1) var(--g2);background:rgba(6,8,16,.4)}
+.hl{display:grid;grid-template-columns:auto auto auto;gap:4px 10px;align-items:baseline}
+.tm{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.tm .cap{font:400 10px 'IM Fell English SC',Georgia,serif;letter-spacing:.06em;color:var(--dim)}
+.tm b{font-size:16px;font-weight:500;color:var(--c)}
+.m{display:contents}
+.m .cap{font:400 10px 'IM Fell English SC',Georgia,serif;letter-spacing:.06em;color:var(--dim)}
+.m b{text-align:right;font-size:13px;font-weight:500;color:var(--c)}
+.m small{text-align:left;font-size:9px;color:var(--dim)}
+.m1{--c:#c9d1e3}.m2{--c:#7ee0c3}.m3{--c:#f4d27a}.m4{--c:#c9a7f5}
+#msg{position:absolute;left:14%;right:14%;top:42%;display:none;background:#090c18;border:1px solid var(--alert);padding:8px 10px;z-index:3;text-align:center}
+.dock{max-height:38.2vh;overflow:auto;display:flex;flex-direction:column;gap:var(--g1);padding:var(--g2) var(--g2) var(--g1)}
+.orb{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:50%;aspect-ratio:1;background:radial-gradient(circle at 35% 30%,rgba(24,30,52,.45),rgba(6,8,16,.25));border:1px solid rgba(170,182,204,.1)}
+.orb canvas{position:absolute;inset:0;width:100%;height:100%}
+.pair{position:absolute;left:var(--g1);right:var(--g1);top:92px;display:flex;align-items:flex-start;justify-content:space-between}
+.pair .orb,.pair2 .orb{position:relative;flex:none}
+.pair .o1{width:18%;--c:var(--brass)}
+.pair .o2{width:25%;--c:var(--silver)}
+.o3{--c:#9fc4ee}.o4{--c:#8fe0c6}
+.orb[hidden]{display:none}
+.orb .cap{font:400 11px 'IM Fell English SC',Georgia,serif;letter-spacing:.06em;color:var(--c)}
+.orb b{font-size:18px;line-height:1.1;font-weight:500;color:var(--c)}
+.orb small{font-size:9px;color:var(--c);opacity:.7;text-align:center;line-height:1.2}
+.tools{position:absolute;right:var(--g2);top:58%;display:flex;flex-direction:column;align-items:center;gap:var(--g1)}
+.tools button{width:40px;height:40px;padding:0;border-radius:50%;background:rgba(6,8,16,.55);font-size:18px}
+.tools #fit{width:56px;height:56px;font-size:14px;margin-bottom:var(--g2);background:rgba(127,183,230,.16);border-color:rgba(127,183,230,.35)}
+.tools button.main{background:var(--green);color:#06101c}
+.chips{display:flex;flex-wrap:wrap;gap:var(--g1);padding-bottom:var(--g1)}
+.chips button{font-size:12px;padding:5px 10px;letter-spacing:.06em;color:var(--dim)}
+#o_style{min-width:116px}#o_units{min-width:80px}
+.chips button.on{color:var(--green);border-color:color-mix(in srgb,var(--green) 40%,transparent)}
+.sub{text-align:center;font-size:10px;color:var(--dim)}.sub b{color:var(--ink);font-weight:500}
+.bar{display:grid;grid-template-columns:1fr 1.618fr 1fr;gap:var(--g1)}
+button{font:400 15px 'IM Fell English SC',Georgia,serif;letter-spacing:.1em;text-transform:uppercase;padding:8px 2px;border:1px solid color-mix(in srgb,var(--green) 22%,transparent);background:transparent;color:var(--green);border-radius:0}
+button.main{background:var(--green);color:#06101c}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+details{border-top:1px solid color-mix(in srgb,var(--line) 35%,transparent);padding:0 2px}
+summary{padding:8px 0;font:400 14px 'IM Fell English SC',Georgia,serif;letter-spacing:.08em;cursor:pointer;color:var(--dim)}
+.set{display:grid;grid-template-columns:1fr 90px;gap:8px 10px;padding-bottom:10px;align-items:center}
+.set input[type=number]{width:100%;box-sizing:border-box;padding:6px;font:inherit;background:#060a14;color:var(--ink);border:1px solid color-mix(in srgb,var(--line) 35%,transparent);border-radius:0}
+.set small{color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="app">
+ <div class="stage" id="map">
+  <canvas id="cv"></canvas>
+  <div class="hud">
+   <div class="hl">
+    <div class="m m2"><span class="cap">Speed</span><b id="spd">0.0</b><small id="spd2">m/s · 0.0 km/h</small></div>
+    <div class="m m3"><span class="cap">Distance traveled</span><b id="dist">0.00 m</b><small id="xb">at X</small></div>
+    <div class="m m4"><span class="cap">Acceleration</span><b id="acc">0.0</b><small>m/s²</small></div>
+   </div>
+   <div class="tm m1"><span class="cap">Time</span><b id="tm">00:00</b></div>
+  </div>
+  <div class="pair"><div class="orb o1"><canvas id="gy"></canvas></div><div class="orb o2"><canvas id="cp"></canvas></div></div>
+  <div class="tools"><button id="fit">Fit</button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+  <div id="msg" role="alert"></div>
+ </div>
+ <div class="dock">
+  <div class="bar"><button id="cal">Calibrate</button><button class="main" id="go">Start</button><button id="reset">Reset</button></div>
+  <details><summary>Options, settings and assumptions · v7</summary>
+   <div class="chips"><button id="o_units">Metric</button><button class="on" id="o_dials">Gauges</button><button class="on" id="o_trail">Trail</button><button class="on" id="o_grid">Grid</button><button class="on" id="o_style">Trail: Smooth</button></div>
+   <div class="set" id="set"></div>
+   <pre id="diag" style="margin:0 0 10px;font-size:11px;white-space:pre-wrap;color:var(--dim)"></pre></details>
+ </div>
+</div>
+<script>
+'use strict';
+addEventListener('error',e=>{const m=document.getElementById('msg');if(m){m.style.display='block';m.style.borderColor='var(--bad)';m.textContent='Script error: '+e.message+' (line '+e.lineno+'). Screenshot this and send it to me.'}});
+/* ===== CONFIG: every assumption is an adjustable value =====
+ Assumes: phone held in hand, screen up, top edge pointing the way you walk, walking motion (0.7 m average step). */
+const CFG = {
+  cellMeters: 2,        // real-world size of one grid cell (live)
+  cellPx: 34,           // on-screen size of one cell
+  stepLength: 0.70,     // m, average adult step
+  adaptiveStep: 1,      // 1 = Weinberg-style scaling of step length by bounce amplitude
+  refPP: 3.0,           // m/s2 reference peak-to-peak for adaptive step
+  deadband: 1.2,        // m/s2 min peak-to-peak bounce to count as a step
+  peakMin: 0.5,         // m/s2 min peak height
+  ppMax: 14,            // m/s2 above this is an impact/shake spike
+  minStepMs: 300, maxStepMs: 1000, cadenceTol: 0.5, confirmSteps: 3,
+  gyroMax: 3.0,         // rad/s peak rotation allowed inside one step
+  rotRatio: 0.8,        // rad/s of mean rotation allowed per m/s2 of bounce
+  maxYawRate: 300,      // deg/s, faster turns are rejected
+  compassGain: 0.25,    // 1/s, how hard the compass pulls the gyro heading (lower = trust gyro more)
+  turnSlow: 45,         // deg/s, above this average turn rate steps shrink (pivoting moves you less than walking)
+  turnFloor: 0.15,      // smallest step-length fraction while pivoting
+  zvVar: 0.05, zvGyro: 0.15, // zero-velocity: accel-magnitude variance and mean rotation
+  fieldMin: 25, fieldMax: 65, // uT, expected Earth field window
+  magGyroDisagreeDeg: 25,     // compass vs gyro disagreement over 0.5 s
+  headingOffset: 0      // deg, phone-to-walking-direction offset
+};
+const FIELDS = [
+  ['cellMeters','Grid cell (m)',0.5,0.5],['stepLength','Step length (m)',0.05,0.3],
+  ['adaptiveStep','Adaptive step (1/0)',1,0],['deadband','Dead band (m/s²)',0.1,0.3],
+  ['gyroMax','Max rotation (rad/s)',0.5,0.5],['headingOffset','Heading offset (°)',5,-180]
+];
+try{const s=JSON.parse(localStorage.getItem('pacemap-cfg2')||'{}'); for(const f of FIELDS) if(typeof s[f[0]]==='number'&&isFinite(s[f[0]])) CFG[f[0]]=s[f[0]];}catch(e){} // only the Settings fields are saved, so new defaults for other limits always apply
+
+const V={dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+ cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+ norm:a=>Math.hypot(a[0],a[1],a[2]),scale:(a,k)=>[a[0]*k,a[1]*k,a[2]*k]};
+const angDiff=(a,b)=>((a-b+540)%360)-180;
+const clamp=(x,l,h)=>Math.min(h,Math.max(l,x));
+
+/* ===== MODULE 1a: sensor acquisition ===== */
+const Sensors={
+  latest:{w:[0,0,0],m:null,ext:null}, status:{acc:'–',gyro:'–',mag:'–'}, list:[], ios:false, onTick:null, running:false,
+  async start(onTick){
+    this.onTick=onTick; this.running=true; this.status={acc:'–',gyro:'–',mag:'–'};
+    if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission){
+      try{ this.ios=true; if(await DeviceMotionEvent.requestPermission()!=='granted')throw 0;
+           if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission();
+      }catch(e){throw new Error('Motion permission was denied. Allow Motion & Orientation access for this site and press Start again.')}
+    }
+    let generic=false;
+    if('Accelerometer' in window) generic=await this.startGeneric();
+    if(!generic) this.startLegacy();
+    this.listenOrientation();
+    for(let i=0;i<30&&!this.got;i++) await new Promise(r=>setTimeout(r,100));
+    if(!this.got) throw new Error(this.diagnose());
+  },
+  startGeneric(){
+    const S=this, mk=(Cls,key,fn,opts)=>{ try{ const s=new Cls(opts);
+      s.addEventListener('error',e=>{S.status[key]=(e.error&&e.error.name==='NotAllowedError')?'denied':'unavailable'});
+      s.addEventListener('reading',()=>{S.status[key]='generic';fn(s)}); s.start(); S.list.push(s); return s;
+    }catch(e){S.status[key]=e.name==='SecurityError'?'denied':'unavailable'; return null} };
+    if('Gyroscope' in window) mk(Gyroscope,'gyro',s=>{S.latest.w=[s.x,s.y,s.z]},{frequency:50});
+    if('Magnetometer' in window) mk(Magnetometer,'mag',s=>{S.latest.m=[s.x,s.y,s.z]},{frequency:25});
+    if('AbsoluteOrientationSensor' in window) mk(AbsoluteOrientationSensor,'orient',s=>{const q=s.quaternion; if(q){S.aos=true; S.latest.ext=(Math.atan2(2*(q[0]*q[1]-q[2]*q[3]),1-2*(q[0]*q[0]+q[2]*q[2]))*180/Math.PI+360)%360}},{frequency:25});
+    return new Promise(res=>{
+      let done=false; const fin=v=>{if(!done){done=true;res(v)}};
+      const a=mk(Accelerometer,'acc',s=>{fin(true);S.got=true;S.tick([s.x,s.y,s.z])},{frequency:50});
+      if(!a) return fin(false);
+      a.addEventListener('error',()=>fin(false)); setTimeout(()=>fin(false),1500);
+    });
+  },
+  startLegacy(){
+    this.status.acc='legacy'; this.status.gyro='legacy';
+    this.onMotion=e=>{ const g=e.accelerationIncludingGravity; if(!g||g.x==null)return; const k=this.ios?-1:1;
+      const r=e.rotationRate; this.latest.w=r?[r.beta,r.gamma,r.alpha].map(v=>(v||0)*Math.PI/180):[0,0,0];
+      this.got=true; this.tick([g.x*k,g.y*k,g.z*k]); };
+    addEventListener('devicemotion',this.onMotion);
+  },
+  listenOrientation(){
+    this.onOri=e=>{ if(this.aos) return; if(e.webkitCompassHeading!=null) this.latest.ext=e.webkitCompassHeading;
+      else if((e.absolute||e.type==='deviceorientationabsolute')&&e.alpha!=null) this.latest.ext=(360-e.alpha)%360; };
+    addEventListener('deviceorientationabsolute',this.onOri); addEventListener('deviceorientation',this.onOri);
+  },
+  tick(a){ this.samples=(this.samples||0)+1; this.onTick(performance.now()/1000,a,this.latest.w,this.latest.m,this.latest.ext) },
+  diagnose(){
+    if(!window.isSecureContext) return 'This page is not served over HTTPS, so Chrome blocks motion sensors. Host the file at an https:// address.';
+    if(window.top!==window) return 'This page is embedded inside another page, which blocks motion sensors. Open the address directly in Chrome, in its own tab.';
+    if(!('Accelerometer' in window)&&!window.DeviceMotionEvent) return 'This browser has no motion sensors. Use Chrome on an Android phone.';
+    return 'No motion data arrived. In Chrome, open Site settings for this page and set Motion sensors to Allow, then reload. Computers usually have no motion sensors.';
+  },
+  stop(){ this.running=false; this.list.forEach(s=>{try{s.stop()}catch(e){}}); this.list=[]; this.got=false; this.aos=false; this.samples=0;
+    removeEventListener('devicemotion',this.onMotion); removeEventListener('deviceorientation',this.onOri);
+    removeEventListener('deviceorientationabsolute',this.onOri); }
+};
+
+/* ===== MODULE 1b: sensor fusion (complementary / Madgwick-style) =====
+ Gravity: gyro-rotated, nudged by accel (weight shrinks when |a| differs from 1 g).
+ Heading: gyro yaw integrated, pulled to tilt-compensated compass unless interference is flagged. */
+const Fusion={
+  reset(){ this.g=null; this.heading=null; this.relative=false; this.magBadUntil=0; this.prevMag=null;
+    this.accM=0; this.accG=0; this.n=0; this.field=null; this.interference=false; this.yawRate=0; this.magOff=this.magOff||[0,0,0]; this.calib=null; this.bias=this.bias||[0,0,0]; this.t0=null; },
+  update(t,dt,a,w0,m,ext){
+    const w=[w0[0]-this.bias[0],w0[1]-this.bias[1],w0[2]-this.bias[2]]; if(this.t0==null) this.t0=t;
+    if(!this.g) this.g=a.slice();
+    const c=V.cross(w,this.g); let g=[this.g[0]-c[0]*dt,this.g[1]-c[1]*dt,this.g[2]-c[2]*dt];
+    const dev=Math.abs(V.norm(a)-9.81), k=0.04/(1+dev*dev);
+    g=g.map((x,i)=>x+(a[i]-x)*k); this.g=g;
+    const up=V.scale(g,1/V.norm(g)), aV=V.dot(a,up)-9.81;
+    this.yawRate=-V.dot(w,up)*180/Math.PI;
+    let magH=null;
+    if(m){
+      if(this.calib){ for(let i=0;i<3;i++){this.calib.min[i]=Math.min(this.calib.min[i],m[i]);this.calib.max[i]=Math.max(this.calib.max[i],m[i])}
+        if(t>this.calib.until) this.finishCalib(); }
+      const mc=[m[0]-this.magOff[0],m[1]-this.magOff[1],m[2]-this.magOff[2]]; this.field=V.norm(mc);
+      const E=V.cross(mc,up), en=V.norm(E);
+      if(en>1e-3){ const Ev=V.scale(E,1/en), N=V.cross(up,Ev); magH=(Math.atan2(Ev[1],N[1])*180/Math.PI+360)%360; }
+    } else if(ext!=null) magH=ext;
+    if(this.heading==null){ if(magH!=null) this.heading=magH; else {this.heading=0;this.relative=true} }
+    else if(this.relative&&magH!=null){this.heading=magH;this.relative=false}
+    this.heading=(this.heading+this.yawRate*dt+360)%360;
+    if(magH!=null){ // cross-check compass against gyro over ~0.5 s windows
+      if(this.prevMag!=null){ this.accM+=angDiff(magH,this.prevMag); this.accG+=this.yawRate*dt;
+        if(++this.n>=25){ if(Math.abs(this.accM-this.accG)>CFG.magGyroDisagreeDeg) this.magBadUntil=t+1.5; this.accM=this.accG=this.n=0; } }
+      this.prevMag=magH; }
+    this.fieldBad=!!m&&(this.field<CFG.fieldMin||this.field>CFG.fieldMax);
+    this.interference=this.fieldBad||t<this.magBadUntil;
+    if(magH!=null&&!this.interference&&Math.abs(this.yawRate)<40){ const gain=(t-this.t0<3)?1.5:CFG.compassGain; this.heading=(this.heading+angDiff(magH,this.heading)*Math.min(1,gain*dt)+360)%360; }
+    const wv=V.dot(w,up);
+    return {aV,yawRate:this.yawRate,heading:this.heading,lin:Math.hypot(a[0]-g[0],a[1]-g[1],a[2]-g[2]),wPerp:Math.sqrt(Math.max(0,V.dot(w,w)-wv*wv))};
+  },
+  learnBias(w){ if(V.norm(w)<0.1) for(let i=0;i<3;i++) this.bias[i]+=(w[i]-this.bias[i])*0.02; }, // gyro zero-offset learned while still
+  startCalib(t){ this.calib={min:[1e9,1e9,1e9],max:[-1e9,-1e9,-1e9],until:t+10}; },
+  finishCalib(){ const c=this.calib; this.calib=null; const span=c.max.map((x,i)=>x-c.min[i]);
+    if(Math.min(...span)<20){ this.calibMsg='Calibration failed: rotate the phone through all orientations.'; return; }
+    this.magOff=c.max.map((x,i)=>(x+c.min[i])/2); this.calibMsg='Compass calibrated.'; }
+};
+
+/* ===== MODULE 2: motion analysis (steps, cross-validation, speed, distance) ===== */
+const Motion={
+  reset(){ this.dist=0; this.steps=0; this.rejected=0; this.tally={}; this.pos={x:0,y:0}; this.path=[{x:0,y:0}]; this.speed=0;
+    this.state='Idle'; this.reason=''; this.reasonT=-9; this.buf=[]; this.lp=0; this.p1=0; this.p2=0;
+    this.lastT=0; this.lastDt=0; this.consec=0; this.pending=[]; this.walking=false; this.recent=[]; this.still=false; this.winReset(); },
+  winReset(){ this.w={gMax:0,gSum:0,ySum:0,n:0,min:1e9,max:-1e9}; },
+  update(t,dt,f,a,w){
+    const aN=V.norm(a), wN=V.norm(w);
+    this.lp+=(f.aV-this.lp)*(1-Math.exp(-2*Math.PI*4*dt));
+    this.buf.push({t,aN,wN}); while(this.buf.length&&t-this.buf[0].t>0.6) this.buf.shift();
+    // zero-velocity detection: low accel variance + no rotation
+    if(this.buf.length>20){ let s=0,s2=0,sw=0; for(const b of this.buf){s+=b.aN;s2+=b.aN*b.aN;sw+=b.wN}
+      const n=this.buf.length, v=s2/n-(s/n)*(s/n);
+      this.still=v<CFG.zvVar&&sw/n<CFG.zvGyro; }
+    if(this.still){ Fusion.learnBias(w); this.walking=false; this.consec=0; this.pending=[]; this.winReset(); this.p2=this.p1; this.p1=this.lp; this.speed=0; this.state='Still'; return; }
+    const wp=f.wPerp, W=this.w; W.gMax=Math.max(W.gMax,wp); W.gSum+=wp; W.ySum+=Math.abs(f.yawRate); /* vertical-axis turning is allowed; tilting and shaking are not */ W.n++; W.min=Math.min(W.min,this.lp); W.max=Math.max(W.max,this.lp);
+    const peak=this.p1>this.p2&&this.p1>=this.lp&&this.p1>CFG.peakMin, tp=t-dt;
+    this.p2=this.p1; this.p1=this.lp;
+    if(peak){
+      const iv=tp-this.lastT, pp=W.max-W.min;
+      if(iv*1000>=CFG.minStepMs&&pp>=CFG.deadband){ // below dead band or inside debounce: ignored silently
+        const why=this.validate(iv,pp,f);
+        if(why){ this.rejected++; this.tally[why]=(this.tally[why]||0)+1; this.reason=why; this.reasonT=t; this.consec=0; this.pending=[]; this.walking=false; this.lastDt=0; }
+        else { this.consec++; this.lastDt=iv>CFG.maxStepMs/1000?0:iv;
+          const yaw=W.ySum/Math.max(1,W.n), turn=clamp(1-(yaw-CFG.turnSlow)/90,CFG.turnFloor,1);
+          const len=CFG.stepLength*turn*(CFG.adaptiveStep?clamp(Math.pow(pp/CFG.refPP,0.25),0.8,1.25):1);
+          this.pending.push({len,h:Fusion.heading});
+          if(this.walking||this.consec>=CFG.confirmSteps){ this.walking=true; this.pending.forEach(p=>this.commit(t,p.len,p.h)); this.pending=[]; } }
+        this.lastT=tp; this.winReset();
+      }
+    }
+    if(t-this.lastT>1.4){ this.walking=false; this.consec=0; this.pending=[]; }
+    this.recent=this.recent.filter(r=>t-r.t<2.5);
+    const target=this.walking?this.recent.reduce((s,r)=>s+r.len,0)/2.5:0;
+    this.speed+=(target-this.speed)*Math.min(1,3*dt);
+    this.state=this.walking?'Walking':this.consec>0?'Checking gait':(t-this.reasonT<2?'Rejected: '+this.reason:'Idle');
+  },
+  validate(iv,pp,f){
+    const W=this.w;
+    if(pp>CFG.ppMax) return 'impact spike';
+    if(W.gMax>CFG.gyroMax) return 'rotation too large';                 // gyro vs accel
+    if(W.gSum/Math.max(1,W.n)/pp>CFG.rotRatio) return 'rotation without matching motion';
+    if(Math.abs(f.yawRate)>CFG.maxYawRate) return 'turning too fast';  // gyro/compass
+    if(this.consec>0&&this.lastDt>0&&iv<=CFG.maxStepMs/1000&&Math.abs(iv-this.lastDt)>CFG.cadenceTol*this.lastDt) return 'irregular cadence'; // gait periodicity
+    return '';
+  },
+  commit(t,len,hd){
+    const h=(((hd==null?Fusion.heading:hd)+CFG.headingOffset+360)%360)*Math.PI/180;
+    this.dist+=len; this.steps++; this.pos.x+=len*Math.sin(h); this.pos.y+=len*Math.cos(h);
+    this.path.push({x:this.pos.x,y:this.pos.y}); this.recent.push({t,len});
+  }
+};
+
+/* ===== MODULE 3: radar map + gyro orb + compass orb (canvas, redrawn ~30 fps) ===== */
+const rgba=(h,a)=>{const n=parseInt(h.slice(1),16);return 'rgba('+(n>>16)+','+(n>>8&255)+','+(n&255)+','+a+')'};
+const TAU=Math.PI*2;
+const Fit={m:{},
+  get(id){let o=this.m[id];if(!o){o=this.m[id]={cv:document.getElementById(id)};this.size(o)}return o},
+  size(o){const r=o.cv.getBoundingClientRect(),d=devicePixelRatio||1;o.w=r.width;o.h=r.height;o.cv.width=Math.round(r.width*d);o.cv.height=Math.round(r.height*d);o.c=o.cv.getContext('2d');o.c.setTransform(d,0,0,d,0,0)},
+  resize(){for(const k in this.m)this.size(this.m[k])}};
+const MapView={
+  cols:{},fit:false,vs:null,
+  init(cv){this.cv=cv;this.o={cv};Fit.size(this.o);Fit.m.cv=this.o;this.readCols();
+    addEventListener('resize',()=>{Fit.resize();this.readCols()})},
+  readCols(){const s=getComputedStyle(document.documentElement);for(const k of ['face','ink','dim','line','green','amber','coral','steel','teal','red','brass','silver','violet'])this.cols[k]=s.getPropertyValue('--'+k).trim()},
+  // view centre and pixels-per-metre; in Fit mode the whole route (and X) is scaled to fill the radar
+  target(R,p){
+    let sc=CFG.cellPx/CFG.cellMeters,vx=p.x,vy=p.y;
+    if(this.fit){const P=Motion.path,st=Math.max(1,Math.floor(P.length/3000));let x0=Math.min(0,p.x),x1=Math.max(0,p.x),y0=Math.min(0,p.y),y1=Math.max(0,p.y);
+      for(let i=0;i<P.length;i+=st){const q=P[i];if(q.x<x0)x0=q.x;if(q.x>x1)x1=q.x;if(q.y<y0)y0=q.y;if(q.y>y1)y1=q.y}
+      vx=(x0+x1)/2;vy=(y0+y1)/2;let md=0;
+      for(let i=0;i<P.length;i+=st){const q=P[i];md=Math.max(md,Math.hypot(q.x-vx,q.y-vy))}
+      md=Math.max(md,Math.hypot(p.x-vx,p.y-vy),Math.hypot(vx,vy));sc=Math.min(this.o.w,this.o.h)*.42/Math.max(md,2)}
+    return {sc,vx,vy};
+  },
+  trailPts(P,style){
+    const n=P.length,k=this._tk;if(k&&k.n===n&&k.s===style)return k.a;
+    let a=P.map(q=>({x:q.x,y:q.y}));
+    if(style==='straight'&&n>2){
+      const keep=new Uint8Array(n);keep[0]=keep[n-1]=1;const st=[[0,n-1]];
+      while(st.length){const [s,e]=st.pop(),A=a[s],B=a[e],dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy);let m=0,idx=-1;
+        for(let i=s+1;i<e;i++){const d=L<1e-6?Math.hypot(a[i].x-A.x,a[i].y-A.y):Math.abs((a[i].x-A.x)*dy-(a[i].y-A.y)*dx)/L;if(d>m){m=d;idx=i}}
+        if(m>1.5&&idx>0){keep[idx]=1;st.push([s,idx],[idx,e])}}
+      a=a.filter((_,i)=>keep[i]);
+    }else if(style==='smooth'&&n>4){
+      const b=[a[0]];for(let i=1;i<n-1;i++){let sx=0,sy=0,c=0;for(let j=Math.max(0,i-3);j<=Math.min(n-1,i+3);j++){sx+=a[j].x;sy+=a[j].y;c++}b.push({x:sx/c,y:sy/c})}
+      b.push(a[n-1]);a=b;
+    }
+    this._tk={n,s:style,a};return a;
+  },
+  draw(now){
+    const o=this.o,c=o.c,C=this.cols,W=o.w,H=o.h,cx=W*.5,cy=H*.618,R=Math.hypot(W,H)/2,p=Motion.pos;
+    const tg=this.target(R,p);if(!this.vs)this.vs=tg;else for(const k in tg)this.vs[k]+=(tg[k]-this.vs[k])*.18;
+    const {sc,vx,vy}=this.vs;let m=1;for(const k of [1,2,5,10,20,50,100,200,500,1000,2000,5000]){m=k;if(CFG.cellMeters*k*sc>=14)break}
+    const cell=CFG.cellMeters*m,px=cx+(p.x-vx)*sc,py=cy-(p.y-vy)*sc;
+    c.clearRect(0,0,W,H);
+    c.lineWidth=1;
+    c.save();c.beginPath();c.rect(0,0,W,H);c.clip();
+    c.fillStyle=C.face;c.fillRect(0,0,W,H);
+    const gg=c.createRadialGradient(cx,cy,0,cx,cy,R);gg.addColorStop(0,'rgba(90,130,210,.1)');gg.addColorStop(1,'rgba(90,130,210,0)');c.fillStyle=gg;c.fillRect(0,0,W,H);
+    c.globalAlpha=this.grid===false?0:1;
+    // translucent grid: one cell = cell metres (cells merge into 2x/5x/10x when zoomed far out)
+    const x0=Math.floor((vx-R/sc)/cell),x1=Math.ceil((vx+R/sc)/cell),y0=Math.floor((vy-R/sc)/cell),y1=Math.ceil((vy+R/sc)/cell);
+    for(let i=x0;i<=x1;i++){const x=Math.round(cx+(i*cell-vx)*sc)+.5;c.strokeStyle=rgba(C.green,i%5===0?.2:.08);c.beginPath();c.moveTo(x,cy-R);c.lineTo(x,cy+R);c.stroke()}
+    for(let j=y0;j<=y1;j++){const y=Math.round(cy-(j*cell-vy)*sc)+.5;c.strokeStyle=rgba(C.green,j%5===0?.2:.08);c.beginPath();c.moveTo(cx-R,y);c.lineTo(cx+R,y);c.stroke()}
+    c.globalAlpha=1;c.setLineDash([]);c.strokeStyle=rgba(C.green,.12);c.fillStyle=rgba(C.dim,.8);c.font='10px "DM Mono",monospace';c.textAlign='left';
+    // route (dashed amber) and the X at the start
+    const P=Motion.path,stride=Math.max(1,Math.floor(P.length/4000));
+    c.globalAlpha=this.trail===false?0:1;c.strokeStyle=C.amber;c.lineWidth=2.4;c.lineJoin='round';c.lineCap='round';c.setLineDash([7,5]);c.lineDashOffset=-now/70;
+    const TS=this.trailStyle||'smooth',T=this.trailPts(P,TS),ts=Math.max(1,Math.floor(T.length/4000)),S=[];
+    for(let i=0;i<T.length;i+=ts)S.push([cx+(T[i].x-vx)*sc,cy-(T[i].y-vy)*sc]);S.push([px,py]);
+    c.beginPath();c.moveTo(S[0][0],S[0][1]);
+    if(TS==='smooth'&&S.length>2){for(let i=1;i<S.length-1;i++)c.quadraticCurveTo(S[i][0],S[i][1],(S[i][0]+S[i+1][0])/2,(S[i][1]+S[i+1][1])/2);c.lineTo(S[S.length-1][0],S[S.length-1][1])}
+    else for(let i=1;i<S.length;i++)c.lineTo(S[i][0],S[i][1]);
+    c.stroke();c.setLineDash([]);c.globalAlpha=1;
+    const dx=cx-vx*sc-cx,dy=cy+vy*sc-cy,d=Math.hypot(dx,dy),tt=(now%1600)/1600;
+    c.strokeStyle=C.red;c.fillStyle=C.red;c.lineWidth=3;
+    if(cx+dx>10&&cx+dx<W-10&&cy+dy>10&&cy+dy<H-10){const X=cx+dx,Y=cy+dy;c.beginPath();c.moveTo(X-6,Y-6);c.lineTo(X+6,Y+6);c.moveTo(X+6,Y-6);c.lineTo(X-6,Y+6);c.stroke();
+      c.lineWidth=1.5;c.strokeStyle=rgba(C.red,.8*(1-tt));c.beginPath();c.arc(X,Y,8+tt*14,0,TAU);c.stroke()}
+    else{const a=Math.atan2(dy,dx),X=clamp(cx+dx,14,W-14),Y=clamp(cy+dy,14,H-14);c.save();c.translate(X,Y);c.rotate(a);c.beginPath();c.moveTo(7,0);c.lineTo(-5,-6);c.lineTo(-5,6);c.fill();c.restore()}
+    c.save();c.translate(px,py);c.rotate(((Fusion.heading||0)+CFG.headingOffset)*Math.PI/180);
+    c.fillStyle=C.ink;c.strokeStyle='#06101c';c.lineWidth=1.2;c.beginPath();c.moveTo(0,-11);c.lineTo(8,9);c.lineTo(0,4);c.lineTo(-8,9);c.closePath();c.fill();c.stroke();c.restore();
+    c.fillStyle=rgba(C.dim,.95);c.textAlign='center';c.fillText('1 CELL = '+(+cell.toFixed(1))+' M'+(this.fit?' \u00b7 FIT':''),W/2,H-10);
+    c.restore();
+  }
+};
+// brass gimbal: rings follow the phone, the heavy steel plumb weight always hangs toward gravity
+const Gyro3D={
+  draw(){
+    const o=Fit.get('gy'),c=o.c,w=o.w,h=o.h,C=MapView.cols;c.clearRect(0,0,w,h);
+    const cx=w/2,cy=h/2-4,s=w*0.25,sa=Math.sin(.62),ca=Math.cos(.62);
+    const g=Fusion.g,U=g?V.scale(g,1/V.norm(g)):[0,0,1],phi=(Fusion.heading||0)*Math.PI/180;
+    let yh=[-U[1]*U[0],1-U[1]*U[1],-U[1]*U[2]];yh=V.scale(yh,1/(V.norm(yh)||1));
+    const uy=V.cross(U,yh),N=[0,1,2].map(i=>yh[i]*Math.cos(phi)+uy[i]*Math.sin(phi)),E=V.cross(N,U);
+    const toS=q=>[cx+s*V.dot(q,E),cy-s*(V.dot(q,U)*ca+V.dot(q,N)*sa)],depth=q=>-V.dot(q,N)*ca+V.dot(q,U)*sa;
+    const ax=[[1,0,0],[0,1,0],[0,0,1]];
+    c.lineWidth=2.6;c.lineCap='round';
+    [[1.3,0],[1.02,1],[0.74,2]].forEach(([R0,k])=>{const u=ax[(k+1)%3],v=ax[(k+2)%3];let prev=null;
+      for(let t=0;t<=TAU+.01;t+=TAU/36){const q=[0,1,2].map(i=>R0*(Math.cos(t)*u[i]+Math.sin(t)*v[i])),pt=toS(q);
+        if(prev){c.strokeStyle=rgba(C.brass,.3+.7*(depth(q)/R0+1)/2);c.beginPath();c.moveTo(...prev);c.lineTo(...pt);c.stroke()}prev=pt}});
+    const bx=cx,by=cy+s*.75*ca,bw=s*.3,bh=s*.62;
+    c.strokeStyle=rgba(C.steel,.9);c.lineWidth=1.2;c.beginPath();c.moveTo(cx,cy);c.lineTo(bx,by);c.stroke();
+    const sg=c.createLinearGradient(bx-bw,0,bx+bw,0);sg.addColorStop(0,'#c3ccd4');sg.addColorStop(.5,'#6e7882');sg.addColorStop(1,'#343c45');
+    c.fillStyle=sg;c.beginPath();c.moveTo(bx-bw,by);c.lineTo(bx+bw,by);c.lineTo(bx+bw,by+bh*.35);c.lineTo(bx,by+bh);c.lineTo(bx-bw,by+bh*.35);c.closePath();c.fill();
+    c.fillStyle=C.brass;c.fillRect(bx-bw,by,bw*2,2.5);
+    c.strokeStyle=C.red;c.fillStyle=C.red;c.lineWidth=1.4;c.beginPath();c.moveTo(w*.86,cy-6);c.lineTo(w*.86,cy+14);c.stroke();
+    c.beginPath();c.moveTo(w*.86,cy+19);c.lineTo(w*.86-3.5,cy+12);c.lineTo(w*.86+3.5,cy+12);c.fill();
+    c.font="11px 'IM Fell English SC',serif";c.textAlign='center';c.fillText('g',w*.86,cy-11);
+    c.font='500 11px "DM Mono",monospace';c.fillStyle=C.steel;
+    c.fillText('P'+Math.round(Math.asin(clamp(U[1],-1,1))*57.3)+' R'+Math.round(Math.atan2(U[0],U[2])*57.3),cx,h-11);
+  }
+};
+// analog compass: black face, silver ring, colour-coded letters, red/white needle that always points north
+const Dial={
+  draw(){
+    const o=Fit.get('cp'),c=o.c,w=o.w,h=o.h,C=MapView.cols;c.clearRect(0,0,w,h);
+    const cx=w/2,cy=h/2,r=w/2-3,hd=Fusion.heading==null?null:(Fusion.heading+CFG.headingOffset+360)%360,bad=Fusion.interference,rr=r-26;
+    c.save();c.translate(cx,cy);c.rotate(-(hd||0)*Math.PI/180);
+    c.strokeStyle=rgba(C.silver,.85);c.lineWidth=1;
+    c.textAlign='center';c.textBaseline='middle';
+    c.font="14px 'IM Fell English SC',serif";
+    [['N',0,'#e0533c'],['E',90,C.amber],['S',180,C.teal],['W',270,C.violet]].forEach(([t,a,col])=>{const q=a*Math.PI/180;c.save();c.translate(Math.sin(q)*(r-14),-Math.cos(q)*(r-14));c.rotate(q);c.fillStyle=col;c.fillText(t,0,0);c.restore()});
+    for(let k=0;k<8;k++){const q=k*Math.PI/4,L=k%2?rr*.6:rr,wd=rr*(k%2?.16:.13),tip=[Math.sin(q)*L,-Math.cos(q)*L],a1=[Math.sin(q-1.5708)*wd,-Math.cos(q-1.5708)*wd];
+      c.fillStyle=rgba(C.silver,k%2?.3:.5);c.beginPath();c.moveTo(...tip);c.lineTo(...a1);c.lineTo(0,0);c.closePath();c.fill();
+      c.fillStyle=rgba(C.silver,k%2?.12:.2);c.beginPath();c.moveTo(...tip);c.lineTo(-a1[0],-a1[1]);c.lineTo(0,0);c.closePath();c.fill()}
+    const nl=rr*.92,nw=r*.11;
+    c.fillStyle='#d8412f';c.beginPath();c.moveTo(0,-nl);c.lineTo(nw,0);c.lineTo(-nw,0);c.closePath();c.fill();
+    c.fillStyle='#e6ece8';c.beginPath();c.moveTo(0,nl);c.lineTo(nw,0);c.lineTo(-nw,0);c.closePath();c.fill();
+    c.restore();
+    c.fillStyle='#c8d0d4';c.strokeStyle='#4a545b';c.lineWidth=1;c.beginPath();c.arc(cx,cy,3.2,0,TAU);c.fill();c.stroke();
+    c.fillStyle=bad?C.red:C.silver;c.beginPath();c.moveTo(cx,cy-r+10);c.lineTo(cx-4,cy-r+2);c.lineTo(cx+4,cy-r+2);c.fill();
+    c.fillStyle=bad?C.red:'rgba(0,0,0,.75)';c.fillRect(cx-21,cy+r*.42,42,16);
+    c.fillStyle=bad?'#fff':C.green;c.font='500 12px "DM Mono",monospace';c.fillText(bad?'GYRO':(hd==null?'--':String(Math.round(hd)).padStart(3,'0')+'\u00b0'),cx,cy+r*.42+8.5);
+  }
+};
+
+/* ===== MODULE 4: settings and UI ===== */
+const $=id=>document.getElementById(id);
+const UI={
+  elapsed:0,t0:null,acc:0,imp:false,
+  init(){
+    const box=$('set');
+    for(const [k,label,step,min] of FIELDS){
+      const l=document.createElement('label');l.textContent=label;l.htmlFor='f_'+k;
+      const i=document.createElement('input');i.type='number';i.id='f_'+k;i.step=step;i.min=min;i.value=CFG[k];
+      i.addEventListener('input',()=>{const v=parseFloat(i.value);if(!isFinite(v)||v<min)return;CFG[k]=v;
+        try{localStorage.setItem('pacemap-cfg2',JSON.stringify(Object.fromEntries(FIELDS.map(f=>[f[0],CFG[f[0]]]))))}catch(e){}});
+      box.append(l,i);
+    }
+    const n=document.createElement('small');n.style.gridColumn='1/3';
+    n.textContent='Other limits (cadence window, zero-velocity thresholds, Earth-field range, gyro-compass tolerance, turn slowdown) are constants in CFG at the top of the script.';box.append(n);
+    const tg=(id,fn)=>{$(id).onclick=()=>fn($(id).classList.toggle('on'))};
+    tg('o_units',on=>{this.imp=on;$('o_units').textContent=on?'Imperial':'Metric'});
+    tg('o_dials',on=>document.querySelectorAll('.orb').forEach(e=>e.hidden=!on));
+    tg('o_trail',on=>MapView.trail=on);
+    MapView.trailStyle='smooth';$('o_style').onclick=()=>{const o=['smooth','straight','raw'],i=(o.indexOf(MapView.trailStyle||'smooth')+1)%3;MapView.trailStyle=o[i];$('o_style').textContent='Trail: '+o[i][0].toUpperCase()+o[i].slice(1)};tg('o_grid',on=>MapView.grid=on);
+    $('zin').onclick=()=>this.zoom(1.25);$('zout').onclick=()=>this.zoom(.8);
+    $('go').onclick=()=>this.toggle();
+    $('fit').onclick=()=>{MapView.fit=!MapView.fit;$('fit').classList.toggle('main',MapView.fit)};
+    $('reset').onclick=()=>{Motion.reset();this.elapsed=0;this.t0=Sensors.running?performance.now():null};
+    $('cal').onclick=()=>{if(!Sensors.running||!Sensors.latest.m)return this.msg('Start tracking first. Calibration needs a magnetometer.');
+      Fusion.calibMsg='';Fusion.startCalib(performance.now()/1000);this.msg('Turn the phone in a figure 8 for 10 seconds.',true)};
+  },
+  len(m){if(this.imp){const f=m*3.28084;return f<5280?f.toFixed(f<100?1:0)+' ft':(m/1609.344).toFixed(2)+' mi'}return m<1000?m.toFixed(m<10?2:1)+' m':(m/1000).toFixed(2)+' km'},
+  zoom(f){CFG.cellPx=Math.max(8,Math.min(160,CFG.cellPx*f));MapView.fit=false;$('fit').classList.remove('main')},
+  msg(t,info){const m=$('msg');m.textContent=t;m.style.display=t?'block':'none';m.style.borderColor=info?'var(--green)':'var(--alert)'},
+  async toggle(){
+    if(Sensors.running){Sensors.stop();this.elapsed+=performance.now()-this.t0;this.t0=null;Motion.state='Idle';$('go').textContent='Start';$('go').classList.add('main');return}
+    this.msg('');Fusion.reset();let last=0;
+    try{
+      await Sensors.start((t,a,w,m,ext)=>{const dt=last?clamp(t-last,0.001,0.1):0.02;last=t;
+        const f=Fusion.update(t,dt,a,w,m,ext);Motion.update(t,dt,f,a,w);this.acc+=(f.lin-this.acc)*0.15});
+      this.t0=performance.now();$('go').textContent='Stop';$('go').classList.remove('main');
+      try{await navigator.wakeLock.request('screen')}catch(e){}
+    }catch(e){Sensors.stop();this.msg(e.message||'Could not start the sensors.')}
+  },
+  clock(){const s=Math.floor((this.elapsed+(this.t0?performance.now()-this.t0:0))/1000),p=x=>String(x).padStart(2,'0');
+    return s>=3600?Math.floor(s/3600)+':'+p(Math.floor(s%3600/60))+':'+p(s%60):p(Math.floor(s/60))+':'+p(s%60)},
+  hud(){
+    const d=Motion.dist,p=Motion.pos,r=Math.hypot(p.x,p.y),S=Sensors.status;
+    $('tm').textContent=this.clock();
+    $('dist').textContent=this.len(d);
+    const sv=Motion.speed;$('spd').textContent=(this.imp?sv*2.23694:sv).toFixed(1);$('spd2').textContent=this.imp?'mph · '+(sv*3.28084).toFixed(1)+' ft/s':'m/s · '+(sv*3.6).toFixed(1)+' km/h';
+    $('acc').textContent=this.acc.toFixed(1);
+    $('xb').textContent=r<0.5?'at X':'X '+this.len(r)+' \u00b7 '+Math.round((Math.atan2(-p.x,-p.y)*180/Math.PI+360)%360)+'\u00b0';
+    if(!Fusion.calib&&Fusion.calibMsg){this.msg(Fusion.calibMsg,Fusion.calibMsg.startsWith('Compass'));Fusion.calibMsg='';setTimeout(()=>this.msg(''),3000)}
+    $('diag').textContent='Diagnostics: secure '+isSecureContext+' \u00b7 embedded '+(top!==window)+' \u00b7 samples '+(Sensors.samples||0)+' \u00b7 acc '+S.acc+' gyro '+S.gyro+' mag '+S.mag+' \u00b7 compass source '+(Fusion.field!=null?'magnetometer':Sensors.aos?'orientation sensor':Sensors.latest.ext!=null?'OS compass event':'none')+' \u00b7 gyro bias '+Fusion.bias.map(x=>x.toFixed(3)).join(',')+' \u00b7 rejected '+JSON.stringify(Motion.tally);
+  }
+};
+
+Motion.reset(); Fusion.reset(); UI.init(); MapView.init($('cv'));
+let lastHud=0,lastDraw=0;
+(function frame(now){ requestAnimationFrame(frame); try{
+  if(now-lastHud>100){lastHud=now;UI.hud()}
+  if(now-lastDraw>33){lastDraw=now;MapView.draw(now);Gyro3D.draw();Dial.draw()}
+}catch(e){ UI.msg('Display error: '+e.message); } })(0);
+</script>
+</body>
+</html>
